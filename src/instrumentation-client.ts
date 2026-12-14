@@ -36,19 +36,22 @@ export function hasAnalyticsDecision(): boolean {
   }
 }
 
-let analyticsStarted = false;
+// Google's Consent Mode defaults analytics_storage to "denied" for UK/EEA
+// traffic unless a site signals otherwise — without this, gtag silently
+// drops every hit (no network request, no error) regardless of whether our
+// own cookie modal was accepted, since gtag never hears about that consent.
+gtag("consent", "default", {
+  analytics_storage: hasAnalyticsConsent() ? "granted" : "denied",
+  ad_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+});
 
-function startAnalytics() {
-  if (analyticsStarted) return;
-  analyticsStarted = true;
-  gtag("js", new Date());
-  gtag("config", GA_MEASUREMENT_ID);
-}
-
-// Only resumes tracking for a returning visitor who already accepted — a
-// fresh visitor stays untracked until they respond to the cookie notice in
-// the welcome modal (see AtlasApp's grantAnalyticsConsent/declineAnalyticsConsent calls).
-if (hasAnalyticsConsent()) startAnalytics();
+// Always initialize gtag itself — Consent Mode (not this call) is what
+// gates whether hits actually carry identifying data, so config can run
+// immediately instead of waiting on the welcome modal's cookie choice.
+gtag("js", new Date());
+gtag("config", GA_MEASUREMENT_ID);
 
 export function grantAnalyticsConsent() {
   if (!isBrowser) return;
@@ -57,7 +60,7 @@ export function grantAnalyticsConsent() {
   } catch {
     // Ignore — analytics just won't persist consent across reloads.
   }
-  startAnalytics();
+  gtag("consent", "update", { analytics_storage: "granted" });
 }
 
 export function declineAnalyticsConsent() {
@@ -67,10 +70,10 @@ export function declineAnalyticsConsent() {
   } catch {
     // Ignore.
   }
+  gtag("consent", "update", { analytics_storage: "denied" });
 }
 
 export function onRouterTransitionStart(url: string) {
-  if (!analyticsStarted) return;
   gtag("event", "page_view", { page_path: url });
 }
 
